@@ -27,3 +27,5 @@ secrets/
 Thumbs.db
 Desktop.ini
 *.log
+/.qwen/
+/.tmp_chunk.txt
