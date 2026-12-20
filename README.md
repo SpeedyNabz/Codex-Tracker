@@ -135,6 +135,20 @@ Render compact overlay and refresh on schedule
 
 ### Install prerequisites
 
+Install the Windows build prerequisites from an Administrator PowerShell window:
+
+```powershell
+npm.cmd run prerequisites
+```
+
+The script installs Node.js LTS, Rust/Cargo, Visual Studio C++ Build Tools, and
+the WebView2 Runtime. It checks for the separately distributed Codex CLI and
+warns if it is not available. Use `-WhatIf` to preview the installations:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-prerequisites.ps1 -WhatIf
+```
+
 ```powershell
 npm.cmd install
 npm.cmd run tauri dev

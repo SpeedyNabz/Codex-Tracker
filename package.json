@@ -9,6 +9,7 @@
     "build": "tsc && vite build",
     "test": "vitest run",
     "test:playwright": "node scripts/run-playwright.mjs",
+    "prerequisites": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install-prerequisites.ps1",
     "installer:assets": "node scripts/generate-installer-assets.mjs && powershell -NoProfile -ExecutionPolicy Bypass -File scripts/convert-installer-assets.ps1",
     "test:watch": "vitest",
     "tauri": "tauri",
