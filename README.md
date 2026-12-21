@@ -2,7 +2,7 @@
 
 **See how much Codex allowance you have left and when it resets.** Codex Tracker is a compact, always-on-top desktop overlay by [Heavymask](https://heavymask.com). It reads live quota and account information from the Codex CLI you already use.
 
-[Download the Windows installer](https://github.com/SpeedyNabz/Codex-Tracker/releases/latest) · [Get started](#get-started) · [Theme gallery](docs/gallery.md) · [Build from source](docs/building.md)
+[Download the Windows installer](https://github.com/SpeedyNabz/Codex-Tracker/releases/latest) · [Get started](#get-started) · [Theme gallery](docs/gallery.md) · [Build from source](docs/building.md) · [Full guide](DESKTOP-GUIDE.md)
 
 <p align="center">
   <img src="docs/assets/overlay-dark.png" alt="Dark Codex Tracker overlay with quota bars and reset countdowns" width="310">
@@ -57,6 +57,6 @@ Codex handles authentication. The tracker talks to the local CLI, keeps user pre
 
 ## Develop
 
-See the [build and release guide](docs/building.md) for prerequisites, development, native installers and verification commands. The [theme gallery](docs/gallery.md) shows the available palettes.
+See the [build and release guide](docs/building.md) for prerequisites, development, native installers and verification commands. The [theme gallery](docs/gallery.md) shows the available palettes. The [full guide](DESKTOP-GUIDE.md) documents every feature, both palette galleries, safety and data handling, and the packaging and signing workflow in depth.
 
 [Apache 2.0 license](LICENSE) · [Brand and attribution notices](NOTICE)
