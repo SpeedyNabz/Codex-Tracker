@@ -2,17 +2,19 @@
 // and shuts down both child processes while preserving the test exit code.
 // Made by Heavymask — https://heavymask.com
 
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 
 const host = "127.0.0.1";
 const port = 4173;
 const baseUrl = `http://${host}:${port}/`;
 const node = process.execPath;
+const cwd = new URL("..", import.meta.url);
+const viteCli = "node_modules/vite/bin/vite.js";
 
 function start(command, args) {
   return spawn(command, args, {
-    cwd: new URL("..", import.meta.url),
+    cwd,
     stdio: "inherit",
     windowsHide: true,
   });
@@ -36,7 +38,11 @@ function stop(child) {
   child.kill();
 }
 
-const vite = start(node, ["node_modules/vite/bin/vite.js", "--host", host, "--port", String(port)]);
+const build = spawnSync(node, [viteCli, "build"], { cwd, stdio: "inherit", windowsHide: true });
+if (build.error) throw build.error;
+if (build.status !== 0) process.exit(build.status ?? 1);
+
+const vite = start(node, [viteCli, "preview", "--host", host, "--port", String(port), "--strictPort"]);
 let runner;
 let exitCode = 1;
 
