@@ -3,17 +3,19 @@
 //! into the native Codex Tracker shell.
 //! Made by Heavymask — https://heavymask.com
 
+mod activity;
 mod model;
 mod protocol;
 mod runtime;
 mod settings;
+mod updates;
 
 use runtime::AppRuntime;
 use std::sync::Arc;
 use tauri::{
     menu::{CheckMenuItemBuilder, MenuBuilder, MenuItemBuilder},
     tray::{MouseButton, TrayIconBuilder, TrayIconEvent},
-    AppHandle, Manager, PhysicalPosition, WebviewWindow, WindowEvent,
+    AppHandle, Emitter, Manager, PhysicalPosition, WebviewWindow, WindowEvent,
 };
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 
@@ -25,6 +27,7 @@ pub fn run() {
             show_overlay(app, true);
         }))
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_autostart::init(
             MacosLauncher::LaunchAgent,
@@ -35,8 +38,10 @@ pub fn run() {
             let mut settings = loaded.value;
             let autostart = app.autolaunch();
             if !settings.autostart_initialized {
-                if let Err(error) = autostart.enable() {
-                    eprintln!("Could not enable startup: {error}");
+                if autostart.is_enabled().unwrap_or(false) {
+                    if let Err(error) = autostart.enable() {
+                        eprintln!("Could not refresh startup: {error}");
+                    }
                 }
                 settings.autostart_initialized = true;
                 let _ = settings::save(&loaded.path, &settings);
@@ -65,11 +70,18 @@ pub fn run() {
             place_window(&window, settings.window_x, settings.window_y);
             attach_window_events(&window, Arc::clone(&runtime));
             setup_tray(app.handle(), &runtime, autostart_enabled)?;
+            activity::start(app.handle());
+            updates::start(app.handle());
 
             tauri::async_runtime::spawn(Arc::clone(&runtime).supervise());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            activity::get_activity,
+            activity::get_turn_requests,
+            updates::get_update_state,
+            updates::check_for_updates,
+            updates::install_update,
             runtime::get_app_state,
             runtime::refresh_usage,
             runtime::begin_chatgpt_login,
@@ -99,12 +111,14 @@ fn setup_tray(
 ) -> tauri::Result<()> {
     let show = MenuItemBuilder::with_id("show", "Show / Hide").build(app)?;
     let refresh = MenuItemBuilder::with_id("refresh", "Refresh now").build(app)?;
+    let check_updates =
+        MenuItemBuilder::with_id("check-updates", "Check for updates").build(app)?;
     let autostart = CheckMenuItemBuilder::with_id("autostart", "Start at login")
         .checked(autostart_enabled)
         .build(app)?;
     let quit = MenuItemBuilder::with_id("quit", "Quit").build(app)?;
     let menu = MenuBuilder::new(app)
-        .items(&[&show, &refresh, &autostart, &quit])
+        .items(&[&show, &refresh, &check_updates, &autostart, &quit])
         .build()?;
 
     runtime.set_tray_autostart_item(autostart.clone());
@@ -134,6 +148,15 @@ fn setup_tray(
                 "refresh" => {
                     tauri::async_runtime::spawn(async move {
                         let _ = runtime.refresh().await;
+                    });
+                }
+                "check-updates" => {
+                    let app = app.clone();
+                    tauri::async_runtime::spawn(async move {
+                        let _ = runtime.set_expanded(true).await;
+                        show_overlay(&app, true);
+                        let _ = app.emit("show-update-settings", ());
+                        updates::check(&app).await;
                     });
                 }
                 "autostart" => {

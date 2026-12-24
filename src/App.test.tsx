@@ -155,6 +155,7 @@ describe("Overlay", () => {
     expect(screen.getByText(formatTokens("415000"))).toBeInTheDocument();
     expect(screen.getByText(formatTokens("9007199254740993"))).toBeInTheDocument();
     expect(screen.getByText("12.50 credits")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     const startup = screen.getByRole("checkbox", { name: /start at login/i });
     expect(startup).toBeChecked();
     fireEvent.click(startup);
@@ -178,6 +179,7 @@ describe("Overlay", () => {
     const handlers = props(state);
     render(<Overlay {...handlers} />);
 
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     const input = screen.getByRole("textbox", { name: "Checkpoint percentages" });
     expect(input).toHaveValue("50, 20, 10");
     fireEvent.change(input, { target: { value: "75, 30, 30" } });

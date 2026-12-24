@@ -26,7 +26,10 @@ use std::{
     },
     time::Duration,
 };
-use tauri::{menu::CheckMenuItem, AppHandle, Emitter, LogicalSize, Manager, State, Wry};
+use tauri::{
+    menu::CheckMenuItem, AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, State,
+    WebviewWindow, Wry,
+};
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_notification::NotificationExt;
 use tokio::{
@@ -462,9 +465,7 @@ impl AppRuntime {
         } else {
             COMPACT_HEIGHT
         };
-        window
-            .set_size(LogicalSize::new(COMPACT_WIDTH, height))
-            .map_err(|error| format!("Could not resize overlay: {error}"))?;
+        resize_overlay(&window, height)?;
         {
             let mut settings = self.settings.lock().expect("settings lock poisoned");
             settings.expanded = expanded;
@@ -510,14 +511,15 @@ impl AppRuntime {
         if !height.is_finite() {
             return Err("Overlay height must be finite".to_string());
         }
+        if self.state.read().await.expanded {
+            return Ok(());
+        }
         let window = self
             .app
             .get_webview_window("main")
             .ok_or_else(|| "Overlay window is unavailable".to_string())?;
         let height = height.clamp(MIN_COMPACT_HEIGHT, EXPANDED_HEIGHT);
-        window
-            .set_size(LogicalSize::new(COMPACT_WIDTH, height))
-            .map_err(|error| format!("Could not resize overlay: {error}"))
+        resize_overlay(&window, height)
     }
 
     pub async fn record_window_position(&self, x: i32, y: i32) {
@@ -616,6 +618,28 @@ impl AppRuntime {
         let seconds = self.refresh_interval_secs.load(Ordering::Relaxed).max(1);
         tokio::time::interval(Duration::from_secs(seconds))
     }
+}
+
+fn resize_overlay(window: &WebviewWindow, requested_height: f64) -> Result<(), String> {
+    let mut height = requested_height;
+    if let Ok(Some(monitor)) = window.current_monitor() {
+        let area = monitor.work_area();
+        let scale = monitor.scale_factor();
+        if area.size.height > 0 && scale > 0.0 {
+            height = height.min((f64::from(area.size.height) / scale).max(MIN_COMPACT_HEIGHT));
+            if let Ok(current) = window.outer_position() {
+                let max_y =
+                    area.position.y + area.size.height as i32 - (height * scale).ceil() as i32;
+                let y = current.y.clamp(area.position.y, max_y.max(area.position.y));
+                if y != current.y {
+                    let _ = window.set_position(PhysicalPosition::new(current.x, y));
+                }
+            }
+        }
+    }
+    window
+        .set_size(LogicalSize::new(COMPACT_WIDTH, height))
+        .map_err(|error| format!("Could not resize overlay: {error}"))
 }
 
 fn checkpoint_message(

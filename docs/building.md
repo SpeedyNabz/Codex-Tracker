@@ -55,13 +55,15 @@ macOS workflow: `APPLE_CERTIFICATE` (base64 `.p12`),
 `APPLE_ID`, `APPLE_PASSWORD` (an app-specific password), and `APPLE_TEAM_ID`.
 The workflow refuses to publish an ad-hoc-only DMG.
 
-### Publish macOS and Linux bundles
+### Stage and publish a signed release
 
-The `Release macOS and Linux` GitHub Actions workflow builds on native runners,
-records SHA-256 checksums, and uploads the DMG, AppImage, and Debian package to
-the existing `heavymask` release. It can also be run manually with a different
-existing release tag. An immutable release must be replaced with a new draft
-release before assets can be uploaded.
+1. Set the same version in `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`, and `src-tauri/tauri.conf.json`. Commit and push to `main` and push a matching `vX.Y.Z` tag.
+2. Provision the persistent Tauri updater key with `npm run tauri -- signer generate`. Keep a secure backup of the private key and password. Set the repository variable `TRACKER_UPDATER_PUBLIC_KEY` and repository secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Use the same key for subsequent releases. Configure the macOS secrets listed above.
+3. Run **Build signed desktop release** with the pushed tag. Native jobs build and sign Windows NSIS, a universal notarized macOS app and DMG, and Linux x64 AppImage and Debian packages. A single job stages a draft with `latest.json`, signatures, and SHA-256 checksums after all three jobs pass.
+4. In disposable native environments, verify fresh installation, launch, and in-app upgrade between two signed builds for every supported package. Verify update progress, signature rejection, offline retry, and retained preferences. For pre-publication tests, `TRACKER_UPDATE_TEST_ORIGIN=http://127.0.0.1:<port>` and `TRACKER_UPDATE_TEST_VERSION` build QA packages with a disposable key. Serve `latest.json` at the test origin and place that version’s signed package at `/releases/download/vX.Y.Z/<asset>`.
+5. Publish the completed draft as latest and verify that `releases/latest/download/latest.json` and all manifest downloads return the assets for the tagged version. Leave the historical `heavymask` release in place. Ship fixes as a newer version so installed updaters can apply them.
+
+Local unsigned builds provide a link to GitHub Releases in Settings. Updater signatures verify the published packages, and macOS distribution also requires Apple signing and notarization.
 
 ## Verification
 

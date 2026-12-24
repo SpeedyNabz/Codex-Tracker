@@ -23,7 +23,7 @@ without requiring a full dashboard or a browser tab.
 | Live allowance tracking | Displays every allowance window returned for the main Codex quota bucket. | Shows the current account state without guessing an absolute token capacity. |
 | Remaining percentages | Presents used and remaining percentages with clear visual progress bars. | Makes quota consumption easy to scan at a glance. |
 | Reset countdowns | Shows the time remaining until each allowance window resets. | Helps plan work around the next available quota window. |
-| Token activity | Expanded mode shows today’s tokens, lifetime tokens, and peak daily tokens. | Provides useful activity context alongside allowance percentages. |
+| Token activity | Overview shows today’s and lifetime totals when Codex supplies them. Activity shows locally recorded turns and the token counts of their model requests. | Lets you measure the work in an individual turn. |
 | Credits and spend controls | Displays additional credits, unlimited status, balance, and spend-control information when supplied by Codex. | Keeps paid usage information in the same monitoring surface. |
 | Codex discovery | Searches supported install locations and PATH, or lets the user choose the Codex executable directly. | Works with common Windows, macOS, and Linux installations while retaining a manual fallback. |
 | Browser sign-in | Opens Codex authentication in the system browser when sign-in is required. | Keeps credential handling inside the official Codex flow. |
@@ -32,10 +32,13 @@ without requiring a full dashboard or a browser tab.
 | Usage checkpoints | Accepts configurable percentage thresholds and notifies the user when remaining usage crosses them downward. | Provides an early warning before a quota window is exhausted. |
 | Themes and palettes | Includes dark/light modes and HeavyMask, Ocean, Orchid, Ember, and Forest palettes. | Supports different environments while preserving readable contrast. |
 | Tray behavior | Closing the overlay hides it to the system tray; tray actions can show or quit the app. | Keeps the tracker available without occupying taskbar or dock space. |
-| Start at login | Enables autostart by default and exposes a setting to disable it. | Makes monitoring available after login without manual relaunching. |
+| Start at login | Fresh installs opt in through Settings or the tray. Upgrades retain the previous preference. | Makes monitoring available after login without manual relaunching. |
+| App updates | Checks GitHub Releases at startup and every 24 hours and installs a verified update when you choose **Update**. | Keeps installed packages current from one release channel. |
 | Native desktop packaging | Builds a Windows NSIS installer, universal macOS DMG, Linux AppImage, and Debian package with HeavyMask branding. | Provides native distributable applications rather than only a development build. |
 
 ## Demonstrations
+
+The screenshots below show the original overlay and palette artwork.
 
 ### Dark-mode monitoring
 
@@ -56,7 +59,7 @@ This capture demonstrates the main monitoring view with:
 
 In dark mode, the selected palette drives the progress gradients, remaining
 percentage emphasis, controls, borders, and other accent details while the
-dark glass surface keeps the overlay low-glare.
+opaque dark surface keeps the current overlay independent of the desktop background.
 
 <table>
   <tr>
@@ -106,9 +109,15 @@ on bright desktop backgrounds.
   </tr>
 </table>
 
-All palettes are selectable from the expanded **Themes** panel. The choice is
+All palettes are selectable from **Settings → Themes**. The choice is
 stored locally, so the preferred palette is restored the next time the overlay
 opens.
+
+### Measure a turn
+
+Open **Activity** and expand a turn. The breakdown shows each recorded request, its model when available, and input, cached input, output, and reasoning tokens when Codex reports them. Cached input and reasoning output are subsets of their respective counts. Commands and edits share the tokens of the surrounding model request.
+
+Activity reads the last 30 days of session and archived session history under `CODEX_HOME` or `~/.codex`. It groups expressly linked agent requests into the initiating turn. Partial turns show the usage that can be attributed from the available events. Quotas and account credits appear in **Overview**. Prompt labels stay in memory and the Tracker leaves source logs untouched.
 
 ### Typical user flow
 
@@ -173,31 +182,9 @@ npm run build:macos
 npm run build:linux
 ```
 
-The macOS and Linux commands must run on their native operating system. Tauri
-does not create those desktop bundles from Windows. The current packages are
-not signed with a platform developer identity or notarized.
+The macOS and Linux commands run on their native operating systems. For public bundles, use the [signed release workflow](docs/building.md#stage-and-publish-a-signed-release). It stages Windows, notarized macOS, and Linux packages together with signatures and checksums.
 
-The GitHub macOS release requires an Apple Developer ID Application certificate
-and notarization credentials. Add these repository secrets before rerunning the
-macOS workflow: `APPLE_CERTIFICATE` (base64 `.p12`),
-`APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `KEYCHAIN_PASSWORD`,
-`APPLE_ID`, `APPLE_PASSWORD` (an app-specific password), and `APPLE_TEAM_ID`.
-The workflow refuses to publish an ad-hoc-only DMG.
-
-For the existing DMG, verify its published SHA-256 checksum first. Then open
-the app once, go to **System Settings > Privacy & Security**, and choose
-**Open Anyway**. macOS makes that exception available for about an hour after
-the blocked launch. You can also Control-click the app in Finder and choose
-**Open**. A signed and notarized DMG should be published after the secrets are
-configured.
-
-### Publish macOS and Linux bundles
-
-The `Release macOS and Linux` GitHub Actions workflow builds on native runners,
-records SHA-256 checksums, and uploads the DMG, AppImage, and Debian package to
-the existing `heavymask` release. It can also be run manually with a different
-existing release tag. An immutable release must be replaced with a new draft
-release before assets can be uploaded.
+Open **Settings → Check for updates** or use the tray menu to check manually. **Update** downloads and applies the signed package for your installation. Standalone and unsigned local builds link to GitHub Releases. Install v0.2.0 once from GitHub if you are upgrading from v0.1.0.
 
 ## Project architecture
 

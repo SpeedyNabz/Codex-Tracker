@@ -8,7 +8,22 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import type { AppState } from "./types";
+import type { AppState, UpdateState } from "./types";
+
+export const RELEASES_URL = "https://github.com/SpeedyNabz/Codex-Tracker/releases/latest";
+
+export const getUpdateState = () => invoke<UpdateState>("get_update_state");
+export const checkForUpdates = () => invoke<void>("check_for_updates");
+export const installUpdate = () => invoke<void>("install_update");
+export const openReleases = () => openUrl(RELEASES_URL);
+
+export function onUpdateState(handler: (state: UpdateState) => void): Promise<UnlistenFn> {
+  return listen<UpdateState>("tracker-update-state", (event) => handler(event.payload));
+}
+
+export function onShowUpdateSettings(handler: () => void): Promise<UnlistenFn> {
+  return listen("show-update-settings", handler);
+}
 
 export async function getAppState(): Promise<AppState> {
   return invoke<AppState>("get_app_state");

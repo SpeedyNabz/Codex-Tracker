@@ -31,6 +31,44 @@ export interface CheckpointNotification {
   message: string;
 }
 
+export interface ActivityPage {
+  ready: boolean;
+  partial: boolean;
+  hasMore: boolean;
+  turns: TurnSummary[];
+}
+
+export interface TurnSummary {
+  id: string;
+  startedAt: number;
+  project: string | null;
+  prompt: string | null;
+  status: "completed" | "running" | "interrupted";
+  partial: boolean;
+  total: string | null;
+  requestCount: number;
+}
+
+export interface ModelRequest {
+  atMs: number;
+  model: string | null;
+  agent: boolean;
+  total: string;
+  input: string | null;
+  cachedInput: string | null;
+  output: string | null;
+  reasoningOutput: string | null;
+}
+
+export interface UpdateState {
+  currentVersion: string;
+  status: "idle" | "checking" | "current" | "available" | "downloading" | "installing" | "error" | "manual";
+  version: string | null;
+  bytes: number;
+  size: number | null;
+  message: string | null;
+}
+
 export interface UsageSnapshot {
   quotaGroups: QuotaGroup[];
   tokenActivity: TokenActivity;
@@ -83,7 +121,7 @@ export const initialState: AppState = {
   message: "Connecting to Codex…",
   codexVersion: null,
   codexPath: null,
-  autostartEnabled: true,
+  autostartEnabled: false,
   expanded: false,
   updating: false,
   refreshIntervalSecs: 60,
