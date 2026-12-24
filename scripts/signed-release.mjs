@@ -111,11 +111,12 @@ async function build() {
   }
 }
 
-async function assemble(input, output, releaseOrigin) {
+async function assemble(input, output, includeMac) {
   const entries = {};
   const names = new Set();
   mkdirSync(output, { recursive: true });
   for (const platform of Object.values(platforms)) {
+    if (platform.id === "macos" && !includeMac) continue;
     const from = join(input, platform.id);
     const packages = JSON.parse(readFileSync(join(from, "packages.json"), "utf8"));
     const expectedTargets = platform.files.flatMap(([, , targets]) => targets);
@@ -135,7 +136,7 @@ async function assemble(input, output, releaseOrigin) {
         names.add(`${name}.sig`);
         for (const target of targets) {
           if (entries[target]) throw new Error(`Duplicate updater target ${target}`);
-          entries[target] = { url: `${releaseOrigin}/releases/download/v${version}/${name}`, signature };
+          entries[target] = { url: `${repo}/releases/download/v${version}/${name}`, signature };
         }
       }
     }
@@ -149,7 +150,8 @@ async function assemble(input, output, releaseOrigin) {
   writeFileSync(join(output, "SHA256SUMS.txt"), checksums.join("\n") + "\n");
 }
 
-const [command, input, output] = process.argv.slice(2);
+const [command, input, output, includeMac] = process.argv.slice(2);
 if (command === "build") await build();
-else if (command === "assemble" && input && output) await assemble(input, output, repo);
-else throw new Error("Use signed-release.mjs build or signed-release.mjs assemble <input> <output>");
+else if (command === "assemble" && input && output && ["true", "false"].includes(includeMac)) {
+  await assemble(input, output, includeMac === "true");
+} else throw new Error("Use signed-release.mjs build or signed-release.mjs assemble <input> <output> <include-macos>");

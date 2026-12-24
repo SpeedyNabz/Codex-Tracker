@@ -13,12 +13,12 @@
 
 ## Get started
 
-The macOS and Linux installers are part of the v0.2.0 release. While that release is being prepared, Windows users can still download v0.1.0.
+The v0.2.0 release targets Windows and Linux. A signed macOS build will follow separately.
 
 | Platform | How to run it |
 | --- | --- |
 | Windows x64 | Download the `_x64-setup.exe` installer from [Releases](https://github.com/SpeedyNabz/Codex-Tracker/releases/latest), then open **Codex Tracker**. |
-| macOS | Open the universal DMG from Releases and drag Codex Tracker to Applications. |
+| macOS | Use the [local build instructions](docs/building.md#build-native-releases). |
 | Linux x64 | Use the AppImage or install the Debian package from Releases. |
 
 1. Install the [Codex CLI](https://github.com/openai/codex) for your platform.

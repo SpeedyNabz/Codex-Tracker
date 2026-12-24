@@ -7,6 +7,11 @@ on:
         description: Semver release tag already pushed to this repository
         required: true
         type: string
+      include_macos:
+        description: Include notarized macOS builds
+        required: true
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -21,6 +26,7 @@ jobs:
     outputs:
       version: ${{ steps.release.outputs.version }}
       sha: ${{ steps.release.outputs.sha }}
+      matrix: ${{ steps.release.outputs.matrix }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -30,6 +36,7 @@ jobs:
         id: release
         env:
           RELEASE_TAG: ${{ inputs.release_tag }}
+          INCLUDE_MACOS: ${{ inputs.include_macos }}
           UPDATER_PUBLIC_KEY: ${{ vars.TRACKER_UPDATER_PUBLIC_KEY }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
@@ -50,7 +57,13 @@ jobs:
           test "$version" = "$(jq -r .version package.json)"
           test "$version" = "$(sed -n 's/^version = "\(.*\)"/\1/p' src-tauri/Cargo.toml)"
           missing=()
-          for key in UPDATER_PUBLIC_KEY TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY KEYCHAIN_PASSWORD APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+          required=(UPDATER_PUBLIC_KEY TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD)
+          matrix='[{"id":"windows","runner":"windows-2022"},{"id":"linux","runner":"ubuntu-22.04"}]'
+          if [[ "$INCLUDE_MACOS" == true ]]; then
+            required+=(APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY KEYCHAIN_PASSWORD APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID)
+            matrix="$(jq -c '. + [{"id":"macos","runner":"macos-14"}]' <<< "$matrix")"
+          fi
+          for key in "${required[@]}"; do
             if [[ -z "${!key}" ]]; then missing+=("$key"); fi
           done
           if (( ${#missing[@]} )); then
@@ -59,16 +72,14 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
 
   build:
     needs: prepare
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { id: windows, runner: windows-2022 }
-          - { id: macos, runner: macos-14 }
-          - { id: linux, runner: ubuntu-22.04 }
+        include: ${{ fromJSON(needs.prepare.outputs.matrix) }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     steps:
@@ -88,7 +99,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libfuse2 xvfb xdotool dbus-x11
       - run: npm ci
       - run: npm test
       - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
@@ -121,6 +132,38 @@ jobs:
           APPLE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_PASSWORD || '' }}
           APPLE_TEAM_ID: ${{ runner.os == 'macOS' && secrets.APPLE_TEAM_ID || '' }}
         run: node scripts/signed-release.mjs build
+      - name: Verify Linux package installation and launch
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          BUILD_VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          packages="artifacts/release/$BUILD_VERSION/linux"
+          deb=("$packages"/*.deb)
+          appimage=("$packages"/*.AppImage)
+          test "${#deb[@]}" = 1
+          test "${#appimage[@]}" = 1
+          test "$(dpkg-deb -f "${deb[0]}" Version)" = "$BUILD_VERSION"
+          sudo apt-get install -y "./${deb[0]}"
+          test "$(dpkg-query -W -f='${Version}' "$(dpkg-deb -f "${deb[0]}" Package)")" = "$BUILD_VERSION"
+          for executable in /usr/bin/codex-tracker "$PWD/${appimage[0]}"; do
+            qa="$(mktemp -d)"
+            HOME="$qa" CODEX_HOME="$qa/codex" APPIMAGE_EXTRACT_AND_RUN=1 \
+              xvfb-run -a dbus-run-session -- bash -euc '
+                "$1" >"$HOME/tracker.log" 2>&1 &
+                app=$!
+                trap '"'"'kill "$app" 2>/dev/null || true; wait "$app" 2>/dev/null || true; cat "$HOME/tracker.log"'"'"' EXIT
+                for attempt in {1..30}; do
+                  kill -0 "$app"
+                  if xdotool search --onlyvisible --name "^Codex Tracker" >/dev/null 2>&1; then
+                    exit 0
+                  fi
+                  sleep 1
+                done
+                exit 1
+              ' smoke "$executable"
+          done
       - name: Verify macOS signing and notarization
         if: runner.os == 'macOS'
         run: |
@@ -151,7 +194,10 @@ jobs:
         with:
           path: artifacts/native
       - name: Assemble the updater manifest and checksums
-        run: node scripts/signed-release.mjs assemble artifacts/native artifacts/publish
+        shell: bash
+        env:
+          INCLUDE_MACOS: ${{ inputs.include_macos }}
+        run: node scripts/signed-release.mjs assemble artifacts/native artifacts/publish "$INCLUDE_MACOS"
       - name: Stage the complete draft release
         env:
           GH_TOKEN: ${{ github.token }}

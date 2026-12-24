@@ -182,7 +182,7 @@ npm run build:macos
 npm run build:linux
 ```
 
-The macOS and Linux commands run on their native operating systems. For public bundles, use the [signed release workflow](docs/building.md#stage-and-publish-a-signed-release). It stages Windows, notarized macOS, and Linux packages together with signatures and checksums.
+The macOS and Linux commands run on their native operating systems. The [signed release workflow](docs/building.md#stage-and-publish-a-signed-release) stages Windows and Linux packages with signatures and checksums. It can also include notarized macOS packages when Apple signing is configured.
 
 Open **Settings → Check for updates** or use the tray menu to check manually. **Update** downloads and applies the signed package for your installation. Standalone and unsigned local builds link to GitHub Releases. Install v0.2.0 once from GitHub if you are upgrading from v0.1.0.
 
