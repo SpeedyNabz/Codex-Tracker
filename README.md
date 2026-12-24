@@ -13,7 +13,7 @@
 
 ## Get started
 
-The v0.2.0 release targets Windows and Linux. A signed macOS build will follow separately.
+The v0.2.1 release targets Windows and Linux. A signed macOS build will follow separately.
 
 | Platform | How to run it |
 | --- | --- |

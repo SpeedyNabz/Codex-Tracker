@@ -2,7 +2,7 @@
 # Defines the Rust/Tauri package that provides the Codex Tracker native shell
 # and its backend dependencies. Made by Heavymask — https://heavymask.com
 name = "codex-tracker"
-version = "0.2.0"
+version = "0.2.1"
 license = "Apache-2.0"
 description = "A live cross-platform Codex allowance and token-activity overlay, made by HeavyMask"
 authors = ["HeavyMask"]
