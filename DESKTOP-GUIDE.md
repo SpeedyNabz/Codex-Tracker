@@ -12,9 +12,9 @@ authentication files.
 
 ![Codex Tracker in dark mode](docs/assets/overlay-dark.png)
 
-The compact overlay stays above normal windows and can be dragged from its
-header. It is designed to make the most important account information visible
-without requiring a full dashboard or a browser tab.
+The compact overlay stays above normal windows, resizes to fit its content,
+and can be dragged from its header. It is designed to make the most important
+account information visible without requiring a full dashboard or a browser tab.
 
 ## Features and functionality
 
@@ -23,7 +23,7 @@ without requiring a full dashboard or a browser tab.
 | Live allowance tracking | Displays every allowance window returned for the main Codex quota bucket. | Shows the current account state without guessing an absolute token capacity. |
 | Remaining percentages | Presents used and remaining percentages with clear visual progress bars. | Makes quota consumption easy to scan at a glance. |
 | Reset countdowns | Shows the time remaining until each allowance window resets. | Helps plan work around the next available quota window. |
-| Token activity | Overview shows today’s and lifetime totals when Codex supplies them. Activity shows locally recorded turns and the token counts of their model requests. | Lets you measure the work in an individual turn. |
+| Token activity | Overview shows today’s and lifetime totals when Codex supplies them. Activity shows locally recorded turns, their model-request token counts, and each turn’s estimated share of the 5-hour and weekly allowance. | Lets you measure the work in an individual turn and its allowance impact. |
 | Credits and spend controls | Displays additional credits, unlimited status, balance, and spend-control information when supplied by Codex. | Keeps paid usage information in the same monitoring surface. |
 | Codex discovery | Searches supported install locations and PATH, or lets the user choose the Codex executable directly. | Works with common Windows, macOS, and Linux installations while retaining a manual fallback. |
 | Browser sign-in | Opens Codex authentication in the system browser when sign-in is required. | Keeps credential handling inside the official Codex flow. |
@@ -32,6 +32,7 @@ without requiring a full dashboard or a browser tab.
 | Usage checkpoints | Accepts configurable percentage thresholds and notifies the user when remaining usage crosses them downward. | Provides an early warning before a quota window is exhausted. |
 | Themes and palettes | Includes dark/light modes and HeavyMask, Ocean, Orchid, Ember, and Forest palettes. | Supports different environments while preserving readable contrast. |
 | Tray behavior | Closing the overlay hides it to the system tray; tray actions can show or quit the app. | Keeps the tracker available without occupying taskbar or dock space. |
+| Adaptive window sizing | The overlay resizes to fit the selected tab and expanded turns, and scrolls when its content reaches the height limit. | Keeps the overlay compact while revealing detail when needed. |
 | Start at login | Fresh installs opt in through Settings or the tray. Upgrades retain the previous preference. | Makes monitoring available after login without manual relaunching. |
 | App updates | Installs verified updates at startup and restarts the tracker. It also checks every 24 hours while running. | Keeps installed packages current from one release channel. |
 | Native desktop packaging | Builds a Windows NSIS installer, universal macOS DMG, Linux AppImage, and Debian package with HeavyMask branding. | Provides native distributable applications rather than only a development build. |
@@ -186,7 +187,7 @@ npm run build:linux
 
 The macOS and Linux commands run on their native operating systems. The [signed release workflow](docs/building.md#stage-and-publish-a-signed-release) stages Windows and Linux packages with signatures and checksums. It can also include notarized macOS packages when Apple signing is configured.
 
-At startup, Codex Tracker automatically downloads and installs an available signed update, then restarts. If GitHub is unreachable or an update fails, the installed tracker remains available. Windows and Linux AppImage installs apply updates without further prompts; Linux Debian installs ask for administrator permission through your desktop's polkit prompt before applying. Open **Settings → Check for updates** or use the tray menu to check manually. **Update** applies the signed package for your installation. Standalone and unsigned local builds link to GitHub Releases. Install a newer version from GitHub if you are upgrading from v0.1.0.
+At startup, Codex Tracker automatically downloads and installs an available signed update, then restarts. If GitHub is unreachable or an update fails, the installed tracker remains available. Windows and Linux AppImage installs apply updates without further prompts; Linux Debian installs ask for administrator permission through your desktop's polkit prompt before applying. Open **Settings → App updates**, or use the tray’s **Check for updates**, to check manually. **Update** applies the signed package for your installation. Standalone and unsigned local builds link to GitHub Releases. Install a newer version from GitHub if you are upgrading from v0.1.0.
 
 ## Project architecture
 

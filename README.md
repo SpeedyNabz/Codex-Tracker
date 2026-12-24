@@ -1,6 +1,6 @@
 # Codex Tracker
 
-**See what each Codex turn used and when your allowance resets.** Codex Tracker is a compact, always-on-top desktop overlay by [Heavymask](https://heavymask.com). It reads live quota from the Codex CLI and token usage from local Codex session history.
+**See what each Codex turn used and when your allowance resets.** Codex Tracker is a compact, always-on-top desktop overlay by [Heavymask](https://heavymask.com) that resizes to fit its content. It reads live quota from the Codex CLI and token usage from local Codex session history.
 
 [Download Codex Tracker](https://github.com/SpeedyNabz/Codex-Tracker/releases/latest) · [Get started](#get-started) · [Theme gallery](docs/gallery.md) · [Build from source](docs/building.md) · [Full guide](DESKTOP-GUIDE.md)
 
@@ -23,7 +23,7 @@ The v0.2.1 release targets Windows and Linux. A signed macOS build will follow s
 
 1. Install the [Codex CLI](https://github.com/openai/codex) for your platform.
 2. Open Codex Tracker. If discovery cannot find Codex, use the executable picker. If Codex needs authentication, follow the browser sign-in flow.
-3. Expand the overlay and open **Activity** to see the last 30 days of locally recorded turns. Open a turn to see its model requests and exact token counts.
+3. Expand the overlay and open **Activity** to see the last 30 days of locally recorded turns. Open a turn to see its model requests, exact token counts, and its estimated share of the 5-hour and weekly allowance.
 4. Open **Settings** to choose a theme, set allowance checkpoints, or turn on **Start at login**. Close the window to keep the tracker in the tray, or use **Quit** to stop it.
 
 Codex Tracker installs available signed updates at startup and restarts after installation. It also checks every 24 hours while running. Windows and Linux AppImage installs apply updates without further prompts; Linux Debian installs ask for administrator permission through your desktop before applying. Open **Settings → App updates** to check immediately or install an available update. If you use `0.1.0`, download the new installer once to enable future in-app updates.
@@ -34,11 +34,11 @@ Codex Tracker installs available signed updates at startup and restarts after in
 | --- | --- |
 | **Remaining and reset** | The percentage left in each allowance window and when that window resets. The CLI does not supply an absolute token capacity for the percentage. |
 | **Token activity** | Today, lifetime, and peak daily token totals when available. These describe activity separately from the allowance bars. |
-| **Activity** | Exact tokens recorded for each model request within a turn, with linked agent usage where Codex supplies attribution. Commands and edits share the cost of the surrounding model request. |
+| **Activity** | Each turn listed by its prompt, exact model-request tokens, and an estimate of its share of the 5-hour and weekly allowance. Estimates show *Unavailable* when readings are missing, stale, or span a reset. Linked agent usage appears where Codex supplies attribution; commands and edits share the cost of the surrounding model request. |
 | **Credits** | Additional credits, unlimited status, balance and spend controls when reported by Codex. |
 | **Stale state** | The last in-memory snapshot is displayed while the tracker tries to reconnect. Use **Refresh** or check the selected Codex executable if it stays stale. |
 
-Drag the overlay by its header. Dark and light modes use opaque surfaces so text remains readable on different backgrounds. Five accent palettes, the refresh interval, and checkpoint thresholds are configurable.
+Drag the overlay by its header; the window resizes to fit the selected tab and scrolls when its content reaches the height limit. Dark and light modes use opaque surfaces so text remains readable on different backgrounds. Five accent palettes, the refresh interval, and checkpoint thresholds are configurable.
 
 ## How it connects
 
