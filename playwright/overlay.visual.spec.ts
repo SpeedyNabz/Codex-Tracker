@@ -96,7 +96,7 @@ test.describe("overlay appearance", () => {
             metadata: { currentWindow: { label: string } };
             transformCallback: (callback: (event: unknown) => void) => number;
             unregisterCallback: () => void;
-            invoke: (command: string, args?: { expanded?: boolean; handler?: number; event?: string }) => Promise<unknown>;
+            invoke: (command: string, args?: { expanded?: boolean; handler?: number; event?: string; height?: number }) => Promise<unknown>;
           };
         };
         tauriWindow.__TAURI_INTERNALS__ = {
@@ -120,6 +120,7 @@ test.describe("overlay appearance", () => {
               return { ready: true, partial: false, hasMore: false, turns: [{
                 id: "fixture", startedAt: Math.floor(Date.now() / 1000), project: "example",
                 prompt: "Review a fixture", status: "completed", partial: false, total: "9007199254740993", requestCount: 1,
+                fiveHourPercent: 2.5, weeklyPercent: null,
               }] };
             }
             if (command === "get_turn_requests") {
@@ -128,6 +129,9 @@ test.describe("overlay appearance", () => {
             }
             if (command === "install_update") {
               document.documentElement.dataset.updateClicked = "true";
+            }
+            if (command === "set_overlay_height") {
+              document.documentElement.dataset.fitHeight = String(args?.height);
             }
             if (command === "set_overlay_expanded") {
               appState.expanded = Boolean(args?.expanded);
@@ -156,10 +160,22 @@ test.describe("overlay appearance", () => {
 
       await page.getByRole("button", { name: "Show token activity and settings" }).click();
       await expect(page.getByRole("button", { name: "Overview" })).toBeFocused();
+      const getFitHeight = () => page.locator("html").getAttribute("data-fit-height").then(Number);
+      await expect.poll(getFitHeight).toBeGreaterThan(180);
+      const overviewHeight = await getFitHeight();
+      expect(overviewHeight).toBeLessThan(420);
       await page.getByRole("button", { name: "Activity" }).click();
+      await expect(page.getByText("2.5%", { exact: true })).toBeVisible();
+      await expect(page.getByText("Unavailable", { exact: true })).toBeVisible();
+      const activityHeight = await getFitHeight();
       await page.getByText("Review a fixture").click();
       await expect(page.getByText("fixture-model")).toBeVisible();
+      await expect.poll(getFitHeight).toBeGreaterThan(activityHeight);
       await expect(page.getByText(BigInt("9007199254740990").toLocaleString())).toBeVisible();
+      await page.getByRole("button", { name: /Settings/ }).click();
+      await expect.poll(getFitHeight).toBeGreaterThan(overviewHeight);
+      await page.getByRole("button", { name: "Overview" }).click();
+      await expect.poll(getFitHeight).toBe(overviewHeight);
       await page.getByRole("button", { name: /Settings/ }).click();
       await expect(page.getByRole("region", { name: "Extended settings" })).toBeVisible();
       await expect(page.getByText("Made by")).toBeVisible();

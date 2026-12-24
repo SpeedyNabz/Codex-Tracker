@@ -61,6 +61,7 @@ interface OverlayProps {
   onCheckUpdates?: () => void;
   onInstallUpdate?: () => void;
   onOpenReleases?: () => void;
+  onFitHeight?: (height: number) => Promise<void>;
   onRefresh: () => void;
   onLogin: () => void;
   onChooseCodex: () => void;
@@ -162,26 +163,6 @@ export default function App() {
     }
   }, [palette]);
 
-  useEffect(() => {
-    if (state.expanded) return;
-
-    const frame = window.requestAnimationFrame(() => {
-      const height = measureCompactOverlayHeight();
-      if (height !== null) {
-        void setOverlayHeight(height).catch(() => undefined);
-      }
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [
-    actionError,
-    state.checkpointNotification?.id,
-    state.expanded,
-    updates?.status,
-    state.message,
-    state.snapshot?.updatedAt,
-    state.status,
-  ]);
-
   const run = (action: () => Promise<void>) => {
     setActionError(null);
     void action().catch((error) => setActionError(errorMessage(error)));
@@ -199,6 +180,7 @@ export default function App() {
       onCheckUpdates={() => run(checkForUpdates)}
       onInstallUpdate={() => run(installUpdate)}
       onOpenReleases={() => run(openReleases)}
+      onFitHeight={setOverlayHeight}
       onRefresh={() => run(refreshUsage)}
       onLogin={() => run(beginChatgptLogin)}
       onChooseCodex={() => run(chooseCodexExecutable)}
@@ -228,6 +210,7 @@ export function Overlay({
   onCheckUpdates,
   onInstallUpdate,
   onOpenReleases,
+  onFitHeight,
   onRefresh,
   onLogin,
   onChooseCodex,
@@ -244,7 +227,9 @@ export function Overlay({
   onOpenHeavyMask,
 }: OverlayProps) {
   const [panel, setPanel] = useState<TrackerPanel>("Overview");
+  const shellRef = useRef<HTMLElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
+  const fitRef = useRef<HTMLDivElement>(null);
   const detailsRef = useRef<HTMLButtonElement>(null);
   const navigationRef = useRef<HTMLElement>(null);
   const focusNavigation = useRef<TrackerPanel | "selected" | null>(null);
@@ -253,6 +238,45 @@ export function Overlay({
     state.snapshot?.quotaGroups.filter((group) => !group.primary) ?? [];
   const statusLabel = statusText(state);
   const showOverview = !state.expanded || panel === "Overview";
+
+  useEffect(() => {
+    const shell = shellRef.current;
+    const viewport = contentRef.current;
+    const contents = fitRef.current;
+    if (!shell || !viewport || !contents || !onFitHeight) return;
+    let frame = 0;
+    let requested = 0;
+    let pending = false;
+    let mounted = true;
+    const fit = () => {
+      frame = 0;
+      if (pending) return;
+      const style = getComputedStyle(viewport);
+      const chrome = shell.getBoundingClientRect().height - viewport.getBoundingClientRect().height;
+      const height = Math.ceil(chrome + contents.getBoundingClientRect().height
+        + parseFloat(style.paddingTop) + parseFloat(style.paddingBottom));
+      if (height <= 0 || height === requested) return;
+      requested = height;
+      pending = true;
+      void onFitHeight(height).catch(() => undefined).finally(() => {
+        pending = false;
+        if (mounted) schedule();
+      });
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(fit);
+    };
+    const observer = new ResizeObserver(schedule);
+    observer.observe(shell);
+    observer.observe(viewport);
+    observer.observe(contents);
+    schedule();
+    return () => {
+      mounted = false;
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, [onFitHeight]);
 
   useEffect(() => {
     if (!showUpdates) return;
@@ -270,6 +294,7 @@ export function Overlay({
 
   return (
     <main
+      ref={shellRef}
       className={`overlay-shell theme-${theme} palette-${palette} ${state.snapshot?.stale ? "is-stale" : ""}`}
     >
       <section className="overlay-card" aria-label="Codex Tracker overlay">
@@ -349,90 +374,97 @@ export function Overlay({
           </nav>
         )}
         <div className="content" id="tracker-details" ref={contentRef}>
-          {showOverview && (
-            <>
-              {state.checkpointNotification && (
-                <div className="checkpoint-banner" role="alert">
-                  <span>{state.checkpointNotification.message}</span>
-                  <button
-                    type="button"
-                    aria-label="Dismiss checkpoint notification"
-                    onClick={onDismissCheckpointNotification}
-                  >
-                    <CloseIcon />
-                  </button>
-                </div>
-              )}
-              {state.status === "needsCodex" ? (
-                <ActionState
-                  title="Codex CLI not found"
-                  message={state.message ?? "Choose your installed Codex executable to continue."}
-                  actionLabel="Choose Codex executable"
-                  onAction={onChooseCodex}
-                />
-              ) : state.status === "needsAuth" && !state.snapshot ? (
-                <ActionState
-                  title="Sign in to Codex"
-                  message={state.message ?? "Connect your ChatGPT Codex account to view usage."}
-                  actionLabel="Sign in with Codex"
-                  onAction={onLogin}
-                />
-              ) : !state.snapshot ? (
-                <LoadingState message={state.message ?? "Reading Codex usage…"} />
-              ) : (
-                <>
-                  {mainGroups.length ? (
-                    mainGroups.map((group) => (
-                      <QuotaGroupView key={group.id} group={group} now={now} />
-                    ))
-                  ) : (
-                    <p className="empty-state">No active Codex allowance windows were returned.</p>
-                  )}
-
-                  {state.status === "needsAuth" ? (
-                    <button className="panel-button update-shortcut" type="button" onClick={onLogin}>
-                      Sign in with Codex
+          <div className="content-fit" ref={fitRef}>
+            {showOverview && (
+              <>
+                {state.checkpointNotification && (
+                  <div className="checkpoint-banner" role="alert">
+                    <span>{state.checkpointNotification.message}</span>
+                    <button
+                      type="button"
+                      aria-label="Dismiss checkpoint notification"
+                      onClick={onDismissCheckpointNotification}
+                    >
+                      <CloseIcon />
                     </button>
-                  ) : state.snapshot.stale && (
-                    <div className="stale-banner">Last known usage · reconnecting</div>
-                  )}
+                  </div>
+                )}
+                {state.status === "needsCodex" ? (
+                  <ActionState
+                    title="Codex CLI not found"
+                    message={state.message ?? "Choose your installed Codex executable to continue."}
+                    actionLabel="Choose Codex executable"
+                    onAction={onChooseCodex}
+                  />
+                ) : state.status === "needsAuth" && !state.snapshot ? (
+                  <ActionState
+                    title="Sign in to Codex"
+                    message={state.message ?? "Connect your ChatGPT Codex account to view usage."}
+                    actionLabel="Sign in with Codex"
+                    onAction={onLogin}
+                  />
+                ) : !state.snapshot ? (
+                  <LoadingState message={state.message ?? "Reading Codex usage…"} />
+                ) : (
+                  <>
+                    {mainGroups.length ? (
+                      mainGroups.map((group) => (
+                        <QuotaGroupView key={group.id} group={group} now={now} />
+                      ))
+                    ) : (
+                      <p className="empty-state">No active Codex allowance windows were returned.</p>
+                    )}
 
-                  {state.expanded && <ExpandedOverview state={state} additionalGroups={additionalGroups} now={now} />}
-                </>
-              )}
-            </>
-          )}
-          {state.expanded && panel === "Activity" && <Activity />}
-          {state.expanded && panel === "Settings" && (
-            <ExpandedSettings
-              state={state}
-              onChooseCodex={onChooseCodex}
-              onUsePath={onUsePath}
-              onAutostart={onAutostart}
-              onRefreshInterval={onRefreshInterval}
-              onCheckpointPercentages={onCheckpointPercentages}
-              palette={palette}
-              onPaletteChange={onPaletteChange}
-              onOpenHeavyMask={onOpenHeavyMask}
-              updateState={updateState}
-              onCheckUpdates={onCheckUpdates}
-              onInstallUpdate={onInstallUpdate}
-              onOpenReleases={onOpenReleases}
-            />
-          )}
-          {!state.expanded && updateState?.status === "available" && (
-            <button className="panel-button update-shortcut" type="button" onClick={() => {
-              setPanel("Settings");
-              focusNavigation.current = "Settings";
-              onExpanded(true);
-            }}>Update available</button>
-          )}
+                    {state.status === "needsAuth" ? (
+                      <button className="panel-button update-shortcut" type="button" onClick={onLogin}>
+                        Sign in with Codex
+                      </button>
+                    ) : state.snapshot.stale && (
+                      <div className="stale-banner">Last known usage · reconnecting</div>
+                    )}
 
-          {(actionError || (state.message && state.snapshot)) && (
-            <p className="message-banner" role={actionError ? "alert" : "status"}>
-              {actionError ?? state.message}
-            </p>
-          )}
+                    {state.expanded && <ExpandedOverview state={state} additionalGroups={additionalGroups} now={now} />}
+                  </>
+                )}
+              </>
+            )}
+            {state.expanded && panel === "Activity" && <Activity />}
+            {state.expanded && panel === "Settings" && (
+              <ExpandedSettings
+                state={state}
+                onChooseCodex={onChooseCodex}
+                onUsePath={onUsePath}
+                onAutostart={onAutostart}
+                onRefreshInterval={onRefreshInterval}
+                onCheckpointPercentages={onCheckpointPercentages}
+                palette={palette}
+                onPaletteChange={onPaletteChange}
+                onOpenHeavyMask={onOpenHeavyMask}
+                updateState={updateState}
+                onCheckUpdates={onCheckUpdates}
+                onInstallUpdate={onInstallUpdate}
+                onOpenReleases={onOpenReleases}
+              />
+            )}
+            {!state.expanded && updateState?.status === "available" && (
+              <button className="panel-button update-shortcut" type="button" onClick={() => {
+                setPanel("Settings");
+                focusNavigation.current = "Settings";
+                onExpanded(true);
+              }}>Update available</button>
+            )}
+            {(!state.expanded || panel !== "Settings") && (
+              updateState?.status === "downloading" || updateState?.status === "installing"
+            ) && (
+              <p className="message-banner" role="status">{updateStatusLabel(updateState)}</p>
+            )}
+
+            {(actionError || (state.message && state.snapshot)) && (
+              <p className="message-banner" role={actionError ? "alert" : "status"}>
+                {actionError ?? state.message}
+              </p>
+            )}
+          </div>
         </div>
 
         <button
@@ -484,24 +516,6 @@ function QuotaGroupView({ group, now }: { group: QuotaGroup; now: number }) {
       ))}
     </section>
   );
-}
-
-function measureCompactOverlayHeight(): number | null {
-  const card = document.querySelector<HTMLElement>(".overlay-card");
-  const content = document.querySelector<HTMLElement>(".content");
-  if (!card || !content) return null;
-
-  const previousCardHeight = card.style.height;
-  const previousContentFlex = content.style.flex;
-  const previousContentOverflow = content.style.overflow;
-  card.style.height = "auto";
-  content.style.flex = "none";
-  content.style.overflow = "visible";
-  const height = Math.ceil(card.getBoundingClientRect().height + 8);
-  card.style.height = previousCardHeight;
-  content.style.flex = previousContentFlex;
-  content.style.overflow = previousContentOverflow;
-  return height;
 }
 
 function QuotaMeter({ window, now }: { window: QuotaWindow; now: number }) {
@@ -678,6 +692,20 @@ function ExpandedSettings({
   );
 }
 
+function updateStatusLabel(state: UpdateState): string {
+  const statusLabel: Record<UpdateState["status"], string> = {
+    idle: "Ready to check for updates.",
+    checking: "Checking GitHub Releases…",
+    current: "You’re up to date.",
+    available: `Version ${state.version} is available.`,
+    downloading: `Downloading version ${state.version}…`,
+    installing: "Installing update and restarting…",
+    manual: "Download an installer from GitHub Releases.",
+    error: "Could not update Codex Tracker.",
+  };
+  return state.message ?? statusLabel[state.status];
+}
+
 function UpdatePanel({ state, onCheck, onInstall, onOpen }: {
   state: UpdateState;
   onCheck?: () => void;
@@ -685,21 +713,11 @@ function UpdatePanel({ state, onCheck, onInstall, onOpen }: {
   onOpen?: () => void;
 }) {
   const busy = ["checking", "downloading", "installing"].includes(state.status);
-  const statusLabel: Record<UpdateState["status"], string> = {
-    idle: "Ready to check for updates.",
-    checking: "Checking GitHub Releases…",
-    current: "You’re up to date.",
-    available: `Version ${state.version} is available.`,
-    downloading: `Downloading version ${state.version}…`,
-    installing: "Installing update…",
-    manual: "Download an installer from GitHub Releases.",
-    error: "Could not update Codex Tracker.",
-  };
   return (
     <section className="update-panel" aria-label="App updates">
       <strong>App updates</strong>
       <small>Installed version {state.currentVersion}</small>
-      <p role="status">{state.message ?? statusLabel[state.status]}</p>
+      <p role="status">{updateStatusLabel(state)}</p>
       {state.status === "downloading" && <progress aria-label="Update download" max={state.size ?? undefined} value={state.size ? state.bytes : undefined} />}
       {state.status === "manual" ? (
         <button className="panel-button" type="button" onClick={onOpen}>Open GitHub Releases</button>

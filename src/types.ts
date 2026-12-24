@@ -47,6 +47,8 @@ export interface TurnSummary {
   partial: boolean;
   total: string | null;
   requestCount: number;
+  fiveHourPercent: number | null;
+  weeklyPercent: number | null;
 }
 
 export interface ModelRequest {

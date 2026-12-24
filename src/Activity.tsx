@@ -35,12 +35,17 @@ export function Activity() {
   }, [limit]);
 
   return (
-    <section aria-label="Token history" className="activity-panel">
-      <p className="section-note">Tokens by Codex turn over the last 30 days. Open a turn to see its model requests.</p>
+    <section aria-label="Codex turn history" className="activity-panel">
+      <p>A turn is your message and the work Codex does in response. Open any turn from the last 30 days for its token breakdown.</p>
+      <details className="activity-help">
+        <summary>How allowance estimates work</summary>
+        <p>Each value estimates the share of the full 5-hour or weekly allowance used, based on nearby readings from Codex. Other Codex work can affect those readings.</p>
+        <p>0% means no visible change at Codex’s reporting precision. The earlier reading must be within five minutes of the turn starting. If a reading is missing or the allowance resets, the estimate is unavailable.</p>
+      </details>
       {failed && <p role="status">Could not refresh local activity. Retrying…</p>}
       {!failed && !page?.ready && <p role="status">Reading local Codex history…</p>}
       {page?.ready && page.turns.length === 0 && <p>No recent Codex turns found in local history.</p>}
-      {page?.partial && <p className="section-note">Some local usage could not be attributed to a turn.</p>}
+      {page?.partial && <p className="section-note">Some activity is missing from the local logs.</p>}
       {page?.turns.map((turn) => <ActivityTurn key={turn.id} turn={turn} />)}
       {page?.hasMore && (
         <button className="panel-button" type="button" onClick={() => setLimit(limit + 25)}>
@@ -49,6 +54,12 @@ export function Activity() {
       )}
     </section>
   );
+}
+
+function formatAllowance(percent: number | null): string {
+  if (percent == null) return "Unavailable";
+  if (percent > 0 && percent < 0.01) return "<0.01%";
+  return new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 2 }).format(percent / 100);
 }
 
 function ActivityTurn({ turn }: { turn: TurnSummary }) {
@@ -81,11 +92,16 @@ function ActivityTurn({ turn }: { turn: TurnSummary }) {
         </span>
         <span className="turn-meta">
           <b>{turn.total === null ? "Tokens unavailable" : `${formatTokens(turn.total)} tokens`}</b>
-          <span className="turn-status">{turn.status}{turn.partial ? " · partial" : ""}</span>
+          <span className="turn-status">{turn.status}{turn.partial ? " · partial log" : ""}</span>
+        </span>
+        <span className="turn-allowances" aria-label="Estimated allowance used">
+          <span><small>5-hour estimate</small><b>{formatAllowance(turn.fiveHourPercent)}</b></span>
+          <span><small>Weekly estimate</small><b>{formatAllowance(turn.weeklyPercent)}</b></span>
         </span>
       </summary>
       {open && (
         <div className="model-requests">
+          <p className="section-note">Model requests in this turn. Each request can cover several commands or edits.</p>
           {failed && <p role="status">Could not read the request breakdown. Reopen this turn to retry.</p>}
           {!failed && requests === null && <p role="status">Reading model requests…</p>}
           {requests?.length === 0 && <p>No model requests reported for this turn.</p>}
@@ -102,7 +118,7 @@ function ActivityTurn({ turn }: { turn: TurnSummary }) {
               </dl>
             </section>
           ))}
-          {!!requests?.length && <p className="section-note">Commands and edits share the surrounding model request’s tokens. Cached input and reasoning output are included in their respective counts.</p>}
+          {!!requests?.length && <p className="section-note">Cached input is part of input. Reasoning output is part of output.</p>}
         </div>
       )}
     </details>

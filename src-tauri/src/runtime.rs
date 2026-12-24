@@ -39,9 +39,8 @@ use tokio::{
 };
 
 const COMPACT_WIDTH: f64 = 300.0;
-const COMPACT_HEIGHT: f64 = 188.0;
-const MIN_COMPACT_HEIGHT: f64 = 120.0;
-const EXPANDED_HEIGHT: f64 = 520.0;
+const MIN_OVERLAY_HEIGHT: f64 = 78.0;
+const MAX_OVERLAY_HEIGHT: f64 = 520.0;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -456,16 +455,6 @@ impl AppRuntime {
     }
 
     pub async fn set_expanded(&self, expanded: bool) -> Result<(), String> {
-        let window = self
-            .app
-            .get_webview_window("main")
-            .ok_or_else(|| "Overlay window is unavailable".to_string())?;
-        let height = if expanded {
-            EXPANDED_HEIGHT
-        } else {
-            COMPACT_HEIGHT
-        };
-        resize_overlay(&window, height)?;
         {
             let mut settings = self.settings.lock().expect("settings lock poisoned");
             settings.expanded = expanded;
@@ -511,14 +500,11 @@ impl AppRuntime {
         if !height.is_finite() {
             return Err("Overlay height must be finite".to_string());
         }
-        if self.state.read().await.expanded {
-            return Ok(());
-        }
         let window = self
             .app
             .get_webview_window("main")
             .ok_or_else(|| "Overlay window is unavailable".to_string())?;
-        let height = height.clamp(MIN_COMPACT_HEIGHT, EXPANDED_HEIGHT);
+        let height = height.clamp(MIN_OVERLAY_HEIGHT, MAX_OVERLAY_HEIGHT);
         resize_overlay(&window, height)
     }
 
@@ -626,7 +612,7 @@ fn resize_overlay(window: &WebviewWindow, requested_height: f64) -> Result<(), S
         let area = monitor.work_area();
         let scale = monitor.scale_factor();
         if area.size.height > 0 && scale > 0.0 {
-            height = height.min((f64::from(area.size.height) / scale).max(MIN_COMPACT_HEIGHT));
+            height = height.min((f64::from(area.size.height) / scale).max(MIN_OVERLAY_HEIGHT));
             if let Ok(current) = window.outer_position() {
                 let max_y =
                     area.position.y + area.size.height as i32 - (height * scale).ceil() as i32;

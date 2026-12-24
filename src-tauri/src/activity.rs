@@ -17,6 +17,7 @@ const HISTORY_SECONDS: i64 = 30 * 24 * 60 * 60;
 const RUNNING_SECONDS: i64 = 30 * 60;
 const MAX_RECORD_BYTES: u64 = 16 * 1024 * 1024;
 const PAGE_SIZE: usize = 25;
+const MAX_BASELINE_AGE_MS: i64 = 5 * 60 * 1_000;
 
 #[derive(Clone)]
 pub struct ActivityStore(Arc<RwLock<History>>);
@@ -41,6 +42,64 @@ struct Turn {
     partial: bool,
     child: bool,
     requests: Vec<Request>,
+    quota: [QuotaSpan; 2],
+}
+
+#[derive(Clone, Copy)]
+struct QuotaReading {
+    used: f64,
+    resets_at: i64,
+    at_ms: i64,
+}
+
+#[derive(Clone, Copy, Default)]
+struct QuotaSpan {
+    baseline: Option<QuotaReading>,
+    latest: Option<QuotaReading>,
+    discontinuous: bool,
+}
+
+impl QuotaSpan {
+    fn record(&mut self, reading: QuotaReading) {
+        if let Some(prior) = self.latest.or(self.baseline) {
+            self.discontinuous |= reading.resets_at != prior.resets_at
+                || reading.used < prior.used
+                || reading.at_ms < prior.at_ms;
+        }
+        self.latest = Some(reading);
+    }
+
+    fn estimate(self, last_request_ms: i64) -> Option<f64> {
+        let (baseline, latest) = (self.baseline?, self.latest?);
+        if self.discontinuous || latest.at_ms < last_request_ms {
+            return None;
+        }
+        Some(latest.used - baseline.used)
+    }
+}
+
+fn quota_readings(limits: &Value, at_ms: i64) -> [Option<QuotaReading>; 2] {
+    if at_ms <= 0 || limits["limit_id"].as_str().is_some_and(|id| id != "codex") {
+        return [None; 2];
+    }
+    [300, 10_080].map(|minutes| {
+        ["primary", "secondary"].into_iter().find_map(|key| {
+            let window = &limits[key];
+            if window["window_minutes"].as_i64() != Some(minutes) {
+                return None;
+            }
+            let used = window["used_percent"].as_f64()?;
+            let resets_at = window["resets_at"].as_i64()?;
+            if !(0.0..=100.0).contains(&used) || resets_at <= at_ms.div_euclid(1_000) {
+                return None;
+            }
+            Some(QuotaReading {
+                used,
+                resets_at,
+                at_ms,
+            })
+        })
+    })
 }
 
 #[derive(Clone)]
@@ -96,6 +155,7 @@ struct Session {
     pending_prompt: Option<String>,
     child: bool,
     partial: bool,
+    previous_quota: [Option<QuotaReading>; 2],
 }
 
 impl Session {
@@ -103,7 +163,8 @@ impl Session {
         self.turns.get_mut(self.active.as_ref()?)
     }
 
-    fn start(&mut self, payload: &Value, at: i64) {
+    fn start(&mut self, payload: &Value, at_ms: i64) {
+        let at = at_ms.div_euclid(1_000);
         let Some(id) = short_text(payload.get("turn_id")) else {
             return;
         };
@@ -119,6 +180,11 @@ impl Session {
             project: self.project.clone(),
             prompt: self.pending_prompt.take(),
             child: self.child,
+            quota: self.previous_quota.map(|reading| QuotaSpan {
+                baseline: reading
+                    .filter(|reading| (0..=MAX_BASELINE_AGE_MS).contains(&(at_ms - reading.at_ms))),
+                ..QuotaSpan::default()
+            }),
             ..Turn::default()
         });
         let root = payload
@@ -156,7 +222,7 @@ impl Session {
                         .is_some();
             }
             (Some("turn_context"), _) | (Some("event_msg"), Some("task_started")) => {
-                self.start(payload, at);
+                self.start(payload, at_ms);
             }
             (Some("event_msg"), Some("user_message")) => {
                 let prompt = short_text(payload.get("message"));
@@ -183,6 +249,17 @@ impl Session {
                 }
             }
             (Some("event_msg"), Some("token_count")) => {
+                for (index, reading) in quota_readings(&payload["rate_limits"], at_ms)
+                    .into_iter()
+                    .enumerate()
+                {
+                    if let Some(reading) = reading {
+                        self.previous_quota[index] = Some(reading);
+                        if let Some(turn) = self.active() {
+                            turn.quota[index].record(reading);
+                        }
+                    }
+                }
                 if let Some(info) = payload.get("info").filter(|info| !info.is_null()) {
                     self.record_usage(info, at_ms);
                 }
@@ -503,6 +580,8 @@ struct TurnSummary {
     partial: bool,
     total: Option<String>,
     request_count: usize,
+    five_hour_percent: Option<f64>,
+    weekly_percent: Option<f64>,
 }
 
 #[derive(Serialize)]
@@ -526,15 +605,26 @@ pub fn get_activity(store: State<'_, ActivityStore>, limit: usize) -> ActivityPa
         .turns
         .iter()
         .take(limit)
-        .map(|entry| TurnSummary {
-            id: entry.turn.id.clone(),
-            started_at: entry.turn.started_at,
-            project: entry.turn.project.clone(),
-            prompt: entry.turn.prompt.clone(),
-            status: entry.status,
-            partial: entry.turn.partial,
-            total: entry.total.clone(),
-            request_count: entry.turn.requests.len(),
+        .map(|entry| {
+            let estimate = |index: usize| {
+                entry
+                    .turn
+                    .requests
+                    .last()
+                    .and_then(|request| entry.turn.quota[index].estimate(request.at_ms))
+            };
+            TurnSummary {
+                id: entry.turn.id.clone(),
+                started_at: entry.turn.started_at,
+                project: entry.turn.project.clone(),
+                prompt: entry.turn.prompt.clone(),
+                status: entry.status,
+                partial: entry.turn.partial,
+                total: entry.total.clone(),
+                request_count: entry.turn.requests.len(),
+                five_hour_percent: estimate(0),
+                weekly_percent: estimate(1),
+            }
         })
         .collect();
     ActivityPage {
@@ -606,6 +696,46 @@ mod tests {
         for event in records {
             writeln!(file, "{event}").unwrap();
         }
+    }
+
+    #[test]
+    fn estimates_each_quota_window_without_interpolating_resets_or_stale_baselines() {
+        let mut session = Session::default();
+        let now = Utc::now();
+        let snapshot = |total, five_hour, weekly, reset_shift| {
+            let mut event = usage(total, 10);
+            event["payload"]["rate_limits"] = json!({
+                "limit_id": "codex",
+                "primary": { "used_percent": five_hour, "window_minutes": 300,
+                    "resets_at": now.timestamp() + 3600 + reset_shift },
+                "secondary": { "used_percent": weekly, "window_minutes": 10_080,
+                    "resets_at": now.timestamp() + 86_400 }
+            });
+            event
+        };
+        session.record(&start("first", "first"));
+        session.record(&snapshot(10, 30.0, 55.0, 0));
+        assert_eq!(session.turns["first"].quota[0].estimate(0), None);
+        session.record(&start("recent", "recent"));
+        session.record(&snapshot(20, 32.5, 55.0, 0));
+        assert_eq!(session.turns["recent"].quota[0].estimate(0), Some(2.5));
+        assert_eq!(session.turns["recent"].quota[1].estimate(0), Some(0.0));
+        session.record(&snapshot(30, 1.0, 56.0, 3600));
+        assert_eq!(session.turns["recent"].quota[0].estimate(0), None);
+        assert_eq!(session.turns["recent"].quota[1].estimate(0), Some(1.0));
+        assert_eq!(
+            session.turns["recent"].quota[1].estimate(now.timestamp_millis() + 10_000),
+            None
+        );
+
+        let mut late = start("late", "late");
+        late["timestamp"] = json!((now + chrono::Duration::minutes(6)).to_rfc3339());
+        session.record(&late);
+        let mut later_sample = snapshot(40, 5.0, 58.0, 3600);
+        later_sample["timestamp"] = json!((now + chrono::Duration::minutes(6)).to_rfc3339());
+        session.record(&later_sample);
+        assert_eq!(session.turns["late"].quota[0].estimate(0), None);
+        assert_eq!(session.turns["late"].quota[1].estimate(0), None);
     }
 
     #[test]
