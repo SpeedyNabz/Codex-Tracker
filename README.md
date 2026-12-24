@@ -26,7 +26,7 @@ The v0.2.0 release targets Windows and Linux. A signed macOS build will follow s
 3. Expand the overlay and open **Activity** to see the last 30 days of locally recorded turns. Open a turn to see its model requests and exact token counts.
 4. Open **Settings** to choose a theme, set allowance checkpoints, or turn on **Start at login**. Close the window to keep the tracker in the tray, or use **Quit** to stop it.
 
-Codex Tracker checks GitHub Releases at startup and every 24 hours. Use **Settings → Check for updates** to check immediately and **Update** to install a verified release. If you use `0.1.0`, download the new installer once to enable future in-app updates.
+Codex Tracker installs available signed updates at startup and restarts after installation. It also checks every 24 hours while running. Windows and Linux AppImage installs apply updates without further prompts; Linux Debian installs ask for administrator permission through your desktop before applying. Open **Settings → App updates** to check immediately or install an available update. If you use `0.1.0`, download the new installer once to enable future in-app updates.
 
 ## Read the overlay
 

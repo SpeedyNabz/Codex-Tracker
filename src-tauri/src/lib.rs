@@ -21,18 +21,24 @@ use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let app = tauri::Builder::default()
+    let context = tauri::generate_context!();
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             show_overlay(app, true);
         }))
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_autostart::init(
             MacosLauncher::LaunchAgent,
             None,
-        ))
+        ));
+    let builder = if context.config().plugins.0.contains_key("updater") {
+        builder.plugin(tauri_plugin_updater::Builder::new().build())
+    } else {
+        builder
+    };
+    let app = builder
         .setup(|app| {
             let loaded = settings::load(app.handle());
             let mut settings = loaded.value;
@@ -93,7 +99,7 @@ pub fn run() {
             runtime::dismiss_checkpoint_notification,
             runtime::set_overlay_height,
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while building Codex Tracker");
 
     app.run(|app, event| {

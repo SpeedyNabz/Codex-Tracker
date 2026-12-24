@@ -33,7 +33,7 @@ without requiring a full dashboard or a browser tab.
 | Themes and palettes | Includes dark/light modes and HeavyMask, Ocean, Orchid, Ember, and Forest palettes. | Supports different environments while preserving readable contrast. |
 | Tray behavior | Closing the overlay hides it to the system tray; tray actions can show or quit the app. | Keeps the tracker available without occupying taskbar or dock space. |
 | Start at login | Fresh installs opt in through Settings or the tray. Upgrades retain the previous preference. | Makes monitoring available after login without manual relaunching. |
-| App updates | Checks GitHub Releases at startup and every 24 hours and installs a verified update when you choose **Update**. | Keeps installed packages current from one release channel. |
+| App updates | Installs verified updates at startup and restarts the tracker. It also checks every 24 hours while running. | Keeps installed packages current from one release channel. |
 | Native desktop packaging | Builds a Windows NSIS installer, universal macOS DMG, Linux AppImage, and Debian package with HeavyMask branding. | Provides native distributable applications rather than only a development build. |
 
 ## Demonstrations
@@ -117,6 +117,8 @@ opens.
 
 Open **Activity** and expand a turn. The breakdown shows each recorded request, its model when available, and input, cached input, output, and reasoning tokens when Codex reports them. Cached input and reasoning output are subsets of their respective counts. Commands and edits share the tokens of the surrounding model request.
 
+The 5-hour and weekly figures estimate the share of each full allowance used from nearby account readings in the session log. Concurrent Codex work can affect those readings. An estimate is unavailable when the readings are missing, stale, or span a reset. A displayed 0% means there was no visible change at Codex’s reporting precision. The overlay resizes to fit the selected tab and scrolls when its content reaches the window height limit.
+
 Activity reads the last 30 days of session and archived session history under `CODEX_HOME` or `~/.codex`. It groups expressly linked agent requests into the initiating turn. Partial turns show the usage that can be attributed from the available events. Quotas and account credits appear in **Overview**. Prompt labels stay in memory and the Tracker leaves source logs untouched.
 
 ### Typical user flow
@@ -184,7 +186,7 @@ npm run build:linux
 
 The macOS and Linux commands run on their native operating systems. The [signed release workflow](docs/building.md#stage-and-publish-a-signed-release) stages Windows and Linux packages with signatures and checksums. It can also include notarized macOS packages when Apple signing is configured.
 
-Open **Settings → Check for updates** or use the tray menu to check manually. **Update** downloads and applies the signed package for your installation. Standalone and unsigned local builds link to GitHub Releases. Install v0.2.0 once from GitHub if you are upgrading from v0.1.0.
+At startup, Codex Tracker automatically downloads and installs an available signed update, then restarts. If GitHub is unreachable or an update fails, the installed tracker remains available. Windows and Linux AppImage installs apply updates without further prompts; Linux Debian installs ask for administrator permission through your desktop's polkit prompt before applying. Open **Settings → Check for updates** or use the tray menu to check manually. **Update** applies the signed package for your installation. Standalone and unsigned local builds link to GitHub Releases. Install a newer version from GitHub if you are upgrading from v0.1.0.
 
 ## Project architecture
 
